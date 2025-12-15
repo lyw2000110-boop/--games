@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 
-// --- 样式定义 (强制置顶，防止被遮挡) ---
+// 样式定义
 const s = {
-  // zIndex: 99999 确保它永远在最上面，不会被那个黑球挡住
-  container: { position: 'fixed', inset: 0, background: '#000', color: '#fff', fontFamily: 'monospace', display: 'flex', flexDirection: 'column', zIndex: 99999 },
-  menu: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '20px' },
-  chat: { flex: 1, overflowY: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: '15px' },
+  container: { position: 'fixed' as 'fixed', inset: 0, background: '#000', color: '#fff', fontFamily: 'monospace', display: 'flex', flexDirection: 'column' as 'column', zIndex: 99999 },
+  menu: { flex: 1, display: 'flex', flexDirection: 'column' as 'column', alignItems: 'center', justifyContent: 'center', gap: '20px' },
+  chat: { flex: 1, overflowY: 'auto' as 'auto', padding: '20px', display: 'flex', flexDirection: 'column' as 'column', gap: '15px' },
   inputArea: { padding: '20px', borderTop: '1px solid #333', display: 'flex', gap: '10px', background: '#111' },
   bubbleM: { alignSelf: 'flex-start', background: '#111', border: '1px solid #0ff', padding: '10px', borderRadius: '5px', maxWidth: '80%' },
   bubbleU: { alignSelf: 'flex-end', background: '#222', border: '1px solid #f05', padding: '10px', borderRadius: '5px', maxWidth: '80%' },
@@ -13,16 +12,16 @@ const s = {
   input: { flex: 1, padding: '10px', background: '#222', border: '1px solid #444', color: '#fff' }
 };
 
-const SYSTEM_PROMPT = "你扮演Mia，被困在时间裂缝。第一句话必须描述现状并给出两个选项[[CHOICE: A | B]]。回复简短。";
+const SYSTEM_PROMPT = "你扮演Mia。第一句话必须描述现状并给出两个选项[[CHOICE: A | B]]。回复简短。";
 
 export default function App() {
   const [view, setView] = useState('menu');
   const [apiKey, setApiKey] = useState(localStorage.getItem('gemini_key') || '');
-  const [msgs, setMsgs] = useState([]);
+  const [msgs, setMsgs] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [choices, setChoices] = useState(null);
-  const endRef = useRef(null);
+  const [choices, setChoices] = useState<string[] | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { localStorage.setItem('gemini_key', apiKey); }, [apiKey]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, choices, loading]);
@@ -33,13 +32,13 @@ export default function App() {
     callAI([{ role: 'user', text: '[系统: 游戏开始]' }]);
   };
 
-  const callAI = async (history) => {
+  const callAI = async (history: any[]) => {
     setLoading(true);
     setChoices(null);
     try {
       const contents = [{ role: 'user', parts: [{ text: SYSTEM_PROMPT }] }, ...history.map(m => ({ role: m.role==='user'?'user':'model', parts: [{ text: m.text }] }))];
       
-      // ✅ 关键修改：使用 gemini-pro，这能解决 'Model not found' 报错
+      // ✅✅✅ 重点：这里必须是 gemini-pro ✅✅✅
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${apiKey}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents })
@@ -51,18 +50,18 @@ export default function App() {
       const text = data.candidates[0].content.parts[0].text;
       const match = text.match(/\[\[CHOICE:(.*?)\]\]/);
       const cleanText = text.replace(match ? match[0] : '', '');
-      const newChoices = match ? match[1].split('|').map(c => c.trim()) : null;
+      const newChoices = match ? match[1].split('|').map((c: string) => c.trim()) : null;
 
       setMsgs([...history, { role: 'model', text: cleanText }]);
       setChoices(newChoices);
-    } catch (e) {
+    } catch (e: any) {
       alert("API 错误: " + e.message);
     } finally {
       setLoading(false);
     }
   };
 
-  const send = (txt) => {
+  const send = (txt: string) => {
     const newHist = [...msgs, { role: 'user', text: txt }];
     setMsgs(newHist); setInput('');
     callAI(newHist);
@@ -70,7 +69,7 @@ export default function App() {
 
   if (view === 'menu') return (
     <div style={s.container}>
-      <h1>ECHOES (修复版)</h1>
+      <h1>ECHOES (TSX版)</h1>
       <input style={s.input} type="password" placeholder="粘贴您的 API Key" value={apiKey} onChange={e=>setApiKey(e.target.value)} />
       <button style={s.btn} onClick={start}>开始连接</button>
     </div>
