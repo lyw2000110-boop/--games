@@ -1,17 +1,28 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import { Message, SaveSlot } from '../types';
 import MessageBubble from './MessageBubble';
-import { initializeChat, sendMessageToMia, generateGameImage, restoreChatSession } from '../services/geminiService';
+import { 
+  initializeChat, 
+  sendMessageToMia, 
+  generateGameImage, 
+  restoreChatSession,
+  getServiceState,
+  restoreServiceState
+} from '../services/geminiService';
 import { INITIAL_SIGNAL_STRENGTH } from '../constants';
 
-// Updated interface to support array of main text strings
+// Updated interface to support parsed message objects
+interface ParsedMessage {
+  text: string;
+  sender: 'mia' | 'narrative' | 'kai';
+}
+
 interface ParsedResponse {
-  mainTexts: string[];
+  messages: ParsedMessage[];
   choices: string[];
   systemNotes: string[];
 }
-
-const MAX_SAVE_SLOTS = 4;
 
 const ChatInterface: React.FC = () => {
   // Game State
@@ -26,6 +37,13 @@ const ChatInterface: React.FC = () => {
   const [showSaveMenu, setShowSaveMenu] = useState(false);
   const [saveSlots, setSaveSlots] = useState<SaveSlot[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
+  
+  // Track system status to prevent input glow during errors/reconnects
+  const [isSystemBusy, setIsSystemBusy] = useState(false);
+  const [isShaking, setIsShaking] = useState(false);
+  
+  // Track text animation to delay choices/input
+  const [isTextAnimating, setIsTextAnimating] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -82,6 +100,7 @@ const ChatInterface: React.FC = () => {
         if (mounted) {
            addMessage("Connection Interrupted. Please refresh.", 'system');
            setInitialLoading(false);
+           setIsSystemBusy(true); // Permanent error state until refresh
         }
       }
     };
@@ -147,7 +166,7 @@ const ChatInterface: React.FC = () => {
   // Helper to parse the AI text response
   const parseResponse = (rawText: string): ParsedResponse => {
     const lines = rawText.split('\n');
-    const mainTextLines: string[] = [];
+    const parsedMessages: ParsedMessage[] = [];
     const choices: string[] = [];
     const systemNotes: string[] = [];
 
@@ -157,10 +176,19 @@ const ChatInterface: React.FC = () => {
       if (!trimmed) return;
 
       // --- FILTERING ---
+      
       // Explicitly filter out AI-generated phone UI artifacts that should not be in the chat flow
-      // e.g. "【未知号码】", "凌晨 2:05"
       if (/^【.*】$/.test(trimmed)) return;
       if (/^(凌晨|上午|下午|晚上|深夜|Midnight|Morning|Noon|Afternoon|Evening)\s*\d{1,2}[:：]\d{2}/i.test(trimmed)) return;
+      
+      // Filter out raw instructions from model if it leaks them
+      if (trimmed.includes("SPECIAL INSTRUCTION")) return;
+
+      // New: Intercept hidden system stats for debug, do not display
+      if (trimmed.includes('系统后台数据') && trimmed.startsWith('[')) {
+          console.debug("🕵️ GAME STATS DETECTED:", trimmed);
+          return;
+      }
 
       // Extract system prompts OR Chapter Headers
       if (
@@ -187,27 +215,53 @@ const ChatInterface: React.FC = () => {
 
       // Extract choices
       if (/^[A-Z](\.|、)\s*/.test(trimmed) || /^[A-Z]\s+/.test(trimmed)) {
-        const cleanChoice = trimmed.replace(/^[A-Z](\.|、)\s*/, '').trim();
+        let cleanChoice = trimmed.replace(/^[A-Z](\.|、)\s*/, '').trim();
+        // REMOVED: "Reply:" prefix if generated
+        cleanChoice = cleanChoice.replace(/^(回复|Reply)[:：]\s*/i, '');
         choices.push(cleanChoice);
         return;
       }
       
-      // Clean up character names
+      // Check for Narrative (lines completely enclosed in brackets)
+      // Example: （你揉了揉眼睛...） or (You look around...)
+      if (/^[\(（].*[\)）]$/.test(trimmed)) {
+          // Strip the brackets for display as pure narrative text
+          const content = trimmed.substring(1, trimmed.length - 1);
+          parsedMessages.push({ text: content, sender: 'narrative' });
+          return;
+      }
+      
+      // Clean up character names for standard dialogue
+      let sender: 'mia' | 'kai' = 'mia';
+      if (/^(凯|Kai)[:：]/.test(trimmed)) {
+          sender = 'kai';
+      }
+      
       const cleanText = trimmed.replace(/^(米娅|Mia|米|Me|未|未知|凯|Kai)[:：]\s*/i, '');
       
       // MODIFICATION: Apply Emoji formatting to the main text
-      mainTextLines.push(formatTextWithEmojis(cleanText));
+      parsedMessages.push({ text: formatTextWithEmojis(cleanText), sender });
     });
 
     return {
-      mainTexts: mainTextLines, // Keep as array to separate bubbles
+      messages: parsedMessages,
       choices,
       systemNotes,
     };
   };
 
-  const addMessage = (text: string, sender: 'user' | 'mia' | 'system', choices?: string[]) => {
+  const addMessage = (text: string, sender: 'user' | 'mia' | 'kai' | 'system' | 'narrative', choices?: string[]) => {
     const id = Math.random().toString(36).substr(2, 9);
+    
+    // Determine if we should wait for typing animation
+    // Only animate if it's Mia or Kai AND it's not a media placeholder
+    const isMedia = /\[(图片|Image|音频|Audio)[:：]/.test(text);
+    if ((sender === 'mia' || sender === 'kai') && !isMedia) {
+        setIsTextAnimating(true);
+    } else {
+        setIsTextAnimating(false);
+    }
+
     const newMessage: Message = {
       id,
       sender,
@@ -217,6 +271,14 @@ const ChatInterface: React.FC = () => {
     };
     setMessages(prev => [...prev, newMessage]);
     return id; 
+  };
+
+  // Callback passed to MessageBubble to trigger when typing finishes
+  const handleTypingComplete = () => {
+     // Enforce 0.6s delay before showing choices/input
+     setTimeout(() => {
+         setIsTextAnimating(false);
+     }, 600);
   };
 
   const processImageGeneration = async (messageId: string, text: string) => {
@@ -238,7 +300,7 @@ const ChatInterface: React.FC = () => {
   };
 
   const handleAiResponse = async (rawText: string) => {
-    const { mainTexts, choices, systemNotes } = parseResponse(rawText);
+    const { messages: parsedMessages, choices, systemNotes } = parseResponse(rawText);
 
     setIsTyping(false);
 
@@ -249,50 +311,68 @@ const ChatInterface: React.FC = () => {
       // Interruption Check
       const interruption = systemNotes.find(n => 
         n.includes("通讯已中断") || 
-        n.includes("Communication Interrupted") ||
+        n.includes("Communication Interrupted") || 
         n.includes("Connection Interrupted") ||
         n.includes("Signal Lost")
       );
 
       if (interruption) {
+        setIsSystemBusy(true); // Mark system as busy/reconnecting
+        setIsShaking(true);
+        setTimeout(() => setIsShaking(false), 1000); // 1s Shake
+        
         // Clear any existing timer first
         if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
         
-        // Set 5s timer to auto-reconnect
-        reconnectTimeoutRef.current = setTimeout(async () => {
-             // Visual cue
-             addMessage("SIGNAL_RECOVERY_PROTOCOL_INITIATED...", 'system');
-             setIsTyping(true);
-             // Hidden prompt to AI
-             const response = await sendMessageToMia("[System: Signal restored. Connection stable. Resume.]");
-             await handleAiResponse(response);
-             reconnectTimeoutRef.current = null;
-        }, 5000);
+        // Sequence: 2s delay -> Fail -> 4s delay -> Success
+        reconnectTimeoutRef.current = setTimeout(() => {
+             // Visual cue: Retry 1
+             addMessage("ATTEMPTING RECONNECTION [1/3]...", 'system');
+             
+             setTimeout(async () => {
+                 addMessage("CONNECTION FAILED. RETRYING...", 'system');
+                 
+                 setTimeout(async () => {
+                    // Success
+                    addMessage("SIGNAL_RECOVERY_PROTOCOL_INITIATED...", 'system');
+                    setIsTyping(true);
+                    
+                    // Hidden prompt to AI to resume
+                    const response = await sendMessageToMia("[System: Signal restored. Connection stable. Resume.]");
+                    await handleAiResponse(response);
+                    
+                    reconnectTimeoutRef.current = null;
+                    setIsSystemBusy(false); 
+                 }, 4000); // 4s wait
+             }, 2000); // 2s wait
+             
+        }, 1000);
       }
 
-      if (mainTexts.length > 0) {
+      if (parsedMessages.length > 0) {
         await new Promise(resolve => setTimeout(resolve, 800));
       }
     }
 
-    // 2. Process Mia's Messages
-    if (mainTexts.length > 0) {
-      for (let i = 0; i < mainTexts.length; i++) {
-        const textLine = mainTexts[i];
+    // 2. Process Content Queue (Mia + Narrative)
+    if (parsedMessages.length > 0) {
+      for (let i = 0; i < parsedMessages.length; i++) {
+        const item = parsedMessages[i];
         
         setIsTyping(true);
-        // Reduced base delay from 2500 to 2000 (0.5s faster)
-        const delay = 2000 + Math.random() * 1000;
+        // Delay calculations
+        // Narrative reads faster or slower? Let's keep consistent timing for pacing.
+        const delay = 1500 + Math.random() * 1000;
         await new Promise(resolve => setTimeout(resolve, delay));
         
         setIsTyping(false);
-        const msgId = addMessage(textLine, 'mia');
+        const msgId = addMessage(item.text, item.sender);
         
-        if (/\[(图片|Image)[:：]/.test(textLine)) {
-           processImageGeneration(msgId, textLine);
+        if (/\[(图片|Image)[:：]/.test(item.text)) {
+           processImageGeneration(msgId, item.text);
         }
 
-        if (i < mainTexts.length - 1) {
+        if (i < parsedMessages.length - 1) {
             await new Promise(resolve => setTimeout(resolve, 800));
         }
       }
@@ -300,7 +380,7 @@ const ChatInterface: React.FC = () => {
 
     // 3. Process Choices
     if (choices.length > 0) {
-      if (mainTexts.length > 0) {
+      if (parsedMessages.length > 0) {
           await new Promise(resolve => setTimeout(resolve, 500));
       }
       setCurrentChoices(choices);
@@ -316,6 +396,7 @@ const ChatInterface: React.FC = () => {
     if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
         reconnectTimeoutRef.current = null;
+        setIsSystemBusy(false);
     }
 
     addMessage(text, 'user');
@@ -336,6 +417,8 @@ const ChatInterface: React.FC = () => {
     setCurrentChoices([]);
     setSignalStrength(INITIAL_SIGNAL_STRENGTH);
     setInitialLoading(true);
+    setIsSystemBusy(false);
+    setIsTextAnimating(false);
     if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
     
     // Re-trigger auto start logic
@@ -350,7 +433,6 @@ const ChatInterface: React.FC = () => {
     const timeString = new Date().toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
     
     // Find chapter info if available
-    // MODIFICATION: Translated summary text
     let summary = `存档 ${slotId} - ${timeString}`;
     const lastSystem = [...messages].reverse().find(m => m.sender === 'system' && (m.text.includes("Chapter") || m.text.includes("第")));
     if (lastSystem) {
@@ -363,7 +445,8 @@ const ChatInterface: React.FC = () => {
       summary,
       messages: messages,
       signalStrength: signalStrength,
-      currentChoices: currentChoices
+      currentChoices: currentChoices,
+      serviceState: getServiceState() // Capture internal story state
     };
 
     const updatedSlots = saveSlots.filter(s => s.id !== slotId);
@@ -372,7 +455,6 @@ const ChatInterface: React.FC = () => {
 
     setSaveSlots(updatedSlots);
     localStorage.setItem('echoes_save_slots', JSON.stringify(updatedSlots));
-    // MODIFICATION: Translated alert
     alert("系统状态已成功归档。");
   };
 
@@ -380,7 +462,6 @@ const ChatInterface: React.FC = () => {
     const slot = saveSlots.find(s => s.id === slotId);
     if (!slot) return;
 
-    // MODIFICATION: Translated confirm dialog
     if (!window.confirm(`确认读取存档 ${slot.id}？\n当前进度将被覆盖。`)) {
       return;
     }
@@ -391,9 +472,16 @@ const ChatInterface: React.FC = () => {
     setCurrentChoices(slot.currentChoices);
     setInputValue('');
     setIsTyping(false);
+    setIsSystemBusy(false);
+    setIsTextAnimating(false);
     if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
     
-    // 2. Restore AI Session (Critical)
+    // 2. Restore Internal Service State (Critical for Offline Script continuity)
+    if (slot.serviceState) {
+        restoreServiceState(slot.serviceState);
+    }
+    
+    // 3. Restore AI Session
     await restoreChatSession(slot.messages);
 
     setShowSaveMenu(false);
@@ -401,13 +489,17 @@ const ChatInterface: React.FC = () => {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isTyping, currentChoices]);
+  }, [messages, isTyping, currentChoices, isTextAnimating]);
+
+  // Determine input activity state
+  // STRICTER LOGIC: Only show glow if strictly idle, not waiting for reconnect, not loading
+  const isInputActive = !isTyping && !isTextAnimating && currentChoices.length === 0 && !initialLoading && !isSystemBusy && !reconnectTimeoutRef.current;
 
   // ------------------------------------------------------------------
   // RENDER
   // ------------------------------------------------------------------
   return (
-    <div className="flex flex-col h-full max-w-lg mx-auto bg-cyber-black/95 border-x border-slate-800 shadow-[0_0_50px_rgba(0,0,0,0.8)] relative overflow-hidden backdrop-blur-sm">
+    <div className={`flex flex-col h-full max-w-lg mx-auto bg-cyber-black/95 border-x border-slate-800 shadow-[0_0_50px_rgba(0,0,0,0.8)] relative overflow-hidden backdrop-blur-sm ${isShaking ? 'animate-[glitch_0.2s_ease-in-out_infinite]' : ''}`}>
       
       {/* Header / Status Bar */}
       <div className="bg-cyber-dark/80 backdrop-blur-md border-b border-white/10 p-3 flex justify-between items-center z-20 sticky top-0 shadow-lg">
@@ -471,6 +563,7 @@ const ChatInterface: React.FC = () => {
             key={msg.id} 
             message={msg} 
             isLast={idx === messages.length - 1} 
+            onTypingComplete={handleTypingComplete}
           />
         ))}
         
@@ -487,22 +580,42 @@ const ChatInterface: React.FC = () => {
         )}
 
         {/* Explicit Choices Buttons */}
-        {!isTyping && currentChoices.length > 0 && (
-          <div className="flex flex-col gap-3 mt-6 animate-fade-in pl-4 pr-4 pb-4">
-            {currentChoices.map((choice, idx) => (
+        {/* ADDED: Slow fade transition for choices, wait for typing animation */}
+        {!isTyping && !isTextAnimating && currentChoices.length > 0 && (
+          <div className="flex flex-col gap-3 mt-6 pl-4 pr-4 pb-4 opacity-0 animate-[fadeIn_1.5s_ease-out_forwards]">
+            {currentChoices.map((choice, idx) => {
+              const isCritical = choice.includes('⚠️');
+              return (
               <button
                 key={idx}
                 onClick={() => handleSend(choice)}
-                className="w-full text-left p-4 relative group overflow-hidden transition-all duration-300"
+                className={`w-full text-left p-4 relative group overflow-hidden transition-all duration-300 ${isCritical ? 'border border-red-500/50 shadow-[0_0_15px_rgba(255,0,0,0.2)]' : ''}`}
               >
-                <div className="absolute inset-0 bg-slate-900/90 border border-neon-cyan/30 transform skew-x-[-12deg] transition-all group-hover:bg-neon-cyan/10 group-hover:border-neon-cyan"></div>
-                <div className="absolute left-0 top-0 bottom-0 w-1 bg-neon-cyan transform skew-x-[-12deg] translate-x-[-5px] group-hover:translate-x-0 transition-transform duration-300"></div>
-                <span className="relative z-10 flex items-center text-sm font-sans text-slate-200 group-hover:text-white group-hover:shadow-[0_0_10px_rgba(255,255,255,0.5)] transition-all">
-                   <span className="text-neon-cyan mr-3 font-mono text-xs">{String.fromCharCode(65 + idx)} //</span> 
+                {/* Background Styling */}
+                <div className={`absolute inset-0 bg-slate-900/90 transform skew-x-[-12deg] transition-all ${
+                  isCritical 
+                    ? 'border-red-500/30 group-hover:bg-red-900/20 group-hover:border-red-500' 
+                    : 'border-neon-cyan/30 group-hover:bg-neon-cyan/10 group-hover:border-neon-cyan'
+                }`}></div>
+                
+                {/* Side Accent Bar */}
+                <div className={`absolute left-0 top-0 bottom-0 w-1 transform skew-x-[-12deg] translate-x-[-5px] group-hover:translate-x-0 transition-transform duration-300 ${
+                  isCritical ? 'bg-red-600' : 'bg-neon-cyan'
+                }`}></div>
+                
+                {/* Text Content */}
+                <span className={`relative z-10 flex items-center text-sm font-sans transition-all ${
+                  isCritical 
+                    ? 'text-red-100 group-hover:text-white group-hover:shadow-[0_0_10px_rgba(255,0,0,0.5)]'
+                    : 'text-slate-200 group-hover:text-white group-hover:shadow-[0_0_10px_rgba(255,255,255,0.5)]'
+                }`}>
+                   <span className={`${isCritical ? 'text-red-500' : 'text-neon-cyan'} mr-3 font-mono text-xs`}>
+                     {String.fromCharCode(65 + idx)} //
+                   </span> 
                    {choice}
                 </span>
               </button>
-            ))}
+            )})}
           </div>
         )}
 
@@ -518,9 +631,13 @@ const ChatInterface: React.FC = () => {
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend(inputValue)}
-            placeholder={currentChoices.length > 0 ? "INPUT LOCKED: SELECT OPTION" : "ENTER MESSAGE..."}
-            disabled={isTyping || currentChoices.length > 0 || initialLoading}
-            className="flex-1 bg-slate-950/50 border border-slate-700 rounded-sm px-4 py-3 text-sm focus:outline-none focus:border-neon-cyan focus:shadow-[0_0_10px_rgba(0,243,255,0.2)] disabled:opacity-30 disabled:cursor-not-allowed text-neon-cyan placeholder-slate-600 font-mono tracking-wide transition-all"
+            placeholder={currentChoices.length > 0 ? "输入已锁定：请点击上方选项" : "可以自行输入内容..."}
+            disabled={!isInputActive && !inputValue}
+            className={`flex-1 bg-slate-950/50 border rounded-sm px-4 py-3 text-sm focus:outline-none focus:border-neon-cyan focus:shadow-[0_0_10px_rgba(0,243,255,0.2)] disabled:opacity-30 disabled:cursor-not-allowed text-neon-cyan font-mono tracking-wide transition-all ${
+              isInputActive 
+                ? 'border-neon-cyan/50 shadow-[0_0_5px_rgba(0,243,255,0.1)] placeholder-slate-400' 
+                : 'border-slate-700 placeholder-slate-600'
+            }`}
           />
           <button
             onClick={() => handleSend(inputValue)}

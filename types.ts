@@ -1,7 +1,7 @@
 
 export interface Message {
   id: string;
-  sender: 'user' | 'mia' | 'system';
+  sender: 'user' | 'mia' | 'system' | 'narrative' | 'kai';
   text: string;
   timestamp: Date;
   type?: 'text' | 'image' | 'audio'; // For simulated media
@@ -17,6 +17,11 @@ export interface GameState {
   isOffline: boolean;
 }
 
+export interface ServiceState {
+  offlineStoryIndex: number;
+  useOfflineMode: boolean;
+}
+
 export interface SaveSlot {
   id: number;
   timestamp: string; // ISO string for storage
@@ -24,6 +29,7 @@ export interface SaveSlot {
   messages: Message[];
   signalStrength: number;
   currentChoices: string[];
+  serviceState: ServiceState; // Added to persist story progress
 }
 
 export enum MessageType {
@@ -31,6 +37,7 @@ export enum MessageType {
   IMAGE = 'IMAGE',
   AUDIO = 'AUDIO',
   SYSTEM = 'SYSTEM',
+  NARRATIVE = 'NARRATIVE',
 }
 
 // Helper type for parsed content from the LLM
