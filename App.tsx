@@ -38,7 +38,7 @@ export default function App() {
     try {
       const contents = [{ role: 'user', parts: [{ text: SYSTEM_PROMPT }] }, ...history.map(m => ({ role: m.role==='user'?'user':'model', parts: [{ text: m.text }] }))];
       
-      // ✅✅✅ 重点：这里必须是 gemini-pro ✅✅✅
+      // 👇👇👇 这里的链接里绝对没有 1.5-flash 了，只有 gemini-pro 👇👇👇
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${apiKey}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents })
@@ -69,7 +69,10 @@ export default function App() {
 
   if (view === 'menu') return (
     <div style={s.container}>
-      <h1>ECHOES (TSX版)</h1>
+      {/* 👇👇👇 如果你没看到这个标题，说明更新没成功 👇👇👇 */}
+      <h1 style={{fontSize: '24px', fontWeight: 'bold'}}>ECHOES (最终验证版)</h1>
+      <p style={{color: '#666', marginBottom: '20px'}}>模型: gemini-pro</p>
+      
       <input style={s.input} type="password" placeholder="粘贴您的 API Key" value={apiKey} onChange={e=>setApiKey(e.target.value)} />
       <button style={s.btn} onClick={start}>开始连接</button>
     </div>
