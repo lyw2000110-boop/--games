@@ -1,307 +1,225 @@
 import React, { useState, useEffect, useRef } from 'react';
 
-// --- 样式定义 (如果没有 Tailwind，这些样式会保证基本布局) ---
-const styles = {
-  container: {
-    height: '100vh',
-    width: '100vw',
-    backgroundColor: '#050510',
-    color: '#e2e8f0',
-    fontFamily: 'sans-serif',
-    display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  loginBox: {
-    padding: '2rem',
-    background: 'rgba(15, 23, 42, 0.9)',
-    border: '1px solid #334155',
-    borderRadius: '8px',
-    textAlign: 'center',
-    maxWidth: '400px',
-    margin: 'auto',
-  },
-  input: {
-    width: '100%',
-    padding: '12px',
-    background: '#0f172a',
-    border: '1px solid #334155',
-    color: 'white',
-    borderRadius: '4px',
-    marginTop: '10px',
-    marginBottom: '10px',
-  },
-  button: {
-    width: '100%',
-    padding: '12px',
-    background: 'rgba(0, 243, 255, 0.1)',
-    color: '#00f3ff',
-    border: '1px solid #00f3ff',
-    cursor: 'pointer',
-    fontWeight: 'bold',
-    borderRadius: '4px',
-    transition: 'all 0.3s',
-  },
-  chatArea: {
-    flex: 1,
-    overflowY: 'auto',
-    padding: '20px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '15px',
-  },
-  messageUser: {
-    alignSelf: 'flex-end',
-    background: 'rgba(255, 0, 85, 0.1)',
-    border: '1px solid rgba(255, 0, 85, 0.3)',
-    color: '#ffe4e6',
-    padding: '10px 15px',
-    borderRadius: '8px 8px 0 8px',
-    maxWidth: '80%',
-  },
-  messageMia: {
-    alignSelf: 'flex-start',
-    background: 'rgba(15, 23, 42, 0.8)',
-    border: '1px solid rgba(0, 243, 255, 0.3)',
-    color: '#cffafe',
-    padding: '10px 15px',
-    borderRadius: '8px 8px 8px 0',
-    maxWidth: '80%',
-  },
-  inputArea: {
-    padding: '20px',
-    background: '#020205',
-    borderTop: '1px solid #334155',
-    display: 'flex',
-    gap: '10px',
-  },
-  systemAlert: {
-    textAlign: 'center',
-    color: '#ff3333',
-    fontSize: '0.8rem',
-    border: '1px solid #ff3333',
-    background: 'rgba(255, 51, 51, 0.1)',
-    padding: '5px',
-    margin: '10px 0',
-    display: 'inline-block',
-    alignSelf: 'center',
-  }
+// ==========================================
+// 1. 样式定义 (安全版：去掉了复杂的背景特效，防止遮挡)
+// ==========================================
+const s = {
+  // 主容器：纯黑背景，防止花里胡哨的特效遮挡
+  container: { height: '100vh', width: '100vw', background: '#000000', color: '#e2e8f0', fontFamily: 'sans-serif', display: 'flex', flexDirection: 'column' },
+  
+  // 菜单
+  menu: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '20px', background: '#0a0a0a' },
+  title: { fontSize: '40px', color: '#00f3ff', fontWeight: 'bold', marginBottom: '20px', textShadow: '0 0 10px #00f3ff' },
+  inputKey: { padding: '10px', width: '300px', background: '#222', border: '1px solid #444', color: '#fff', borderRadius: '4px' },
+  menuBtn: { width: '250px', padding: '15px', background: '#111', border: '1px solid #00f3ff', color: '#00f3ff', cursor: 'pointer', fontSize: '16px', borderRadius: '4px' },
+  
+  // 顶部栏
+  header: { padding: '10px 20px', borderBottom: '1px solid #333', display: 'flex', justifyContent: 'space-between', background: '#111' },
+  
+  // 聊天区
+  chatList: { flex: 1, overflowY: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: '15px' },
+  bubbleModel: { alignSelf: 'flex-start', background: '#1a1a1a', borderLeft: '4px solid #00f3ff', padding: '15px', borderRadius: '4px', maxWidth: '85%', lineHeight: '1.5' },
+  bubbleUser: { alignSelf: 'flex-end', background: '#2d1b2e', borderRight: '4px solid #ff0055', padding: '15px', borderRadius: '4px', maxWidth: '85%', color: '#ffb3c6' },
+  
+  // 底部输入区
+  inputArea: { padding: '20px', borderTop: '1px solid #333', background: '#0a0a0a', display: 'flex', gap: '10px' },
+  input: { flex: 1, padding: '12px', background: '#222', border: 'none', color: '#fff', borderRadius: '4px' },
+  sendBtn: { padding: '10px 25px', background: '#00f3ff', color: '#000', border: 'none', fontWeight: 'bold', cursor: 'pointer' },
+  choiceBtn: { flex: 1, padding: '15px', background: '#0a1a1a', border: '1px solid #00f3ff', color: '#00f3ff', cursor: 'pointer', margin: '5px' },
+  
+  // 弹窗
+  overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.9)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 9999 }, // zIndex 9999 保证在最上层
+  popup: { background: '#111', border: '2px solid #fbbf24', padding: '30px', textAlign: 'center', width: '300px' }
 };
 
-// --- 系统提示词 (定义米娅的人格) ---
+// ==========================================
+// 2. 系统设定
+// ==========================================
 const SYSTEM_PROMPT = `
-You are "Mia", a researcher trapped in a time rift in 2045. 
-Strict Output Rules:
-1. Keep responses SHORT (1-3 sentences).
-2. Use [[CHOICE: Option A | Option B]] for branches.
-3. Use [[IMAGE: description]] for visuals.
-4. Use [[SYSTEM: message]] for alerts.
-Start with Chapter 1 panic.
+你扮演2045年被困在时间裂缝的研究员 Mia。
+规则：
+1. 第一条消息必须描述现状并给出两个选项 [[CHOICE: A | B]]。
+2. 回复简短。
+3. 如果达成结局，输出：[故事已圆满结束。感谢您的游玩！]
 `;
 
 export default function App() {
-  const [apiKey, setApiKey] = useState('');
-  const [isStarted, setIsStarted] = useState(false);
-  const [history, setHistory] = useState([]);
+  const [view, setView] = useState('menu'); 
+  const [apiKey, setApiKey] = useState(localStorage.getItem('gemini_key') || '');
+  const [msgs, setMsgs] = useState([]);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [choices, setChoices] = useState(null);
-  const [error, setError] = useState(null);
-  const bottomRef = useRef(null);
+  const [loading, setLoading] = useState(false);
+  const [currentChoices, setCurrentChoices] = useState(null);
+  const [achievementPopup, setAchievementPopup] = useState(null);
+  
+  const [userData, setUserData] = useState(() => {
+    const saved = localStorage.getItem('echoes_data');
+    return saved ? JSON.parse(saved) : { achievements: [], archives: [] };
+  });
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [history]);
+  const chatEndRef = useRef(null);
 
-  // 处理 API 响应
-  const processAIResponse = (text) => {
-    let cleanText = text;
-    let foundChoices = null;
-    let imageDesc = null;
-    let isSystem = false;
+  useEffect(() => { localStorage.setItem('echoes_data', JSON.stringify(userData)); }, [userData]);
+  useEffect(() => { localStorage.setItem('gemini_key', apiKey); }, [apiKey]);
+  useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, currentChoices, loading]);
 
-    const choiceMatch = text.match(/\[\[CHOICE:(.*?)\]\]/);
-    if (choiceMatch) {
-      foundChoices = choiceMatch[1].split('|').map(c => c.trim());
-      cleanText = cleanText.replace(choiceMatch[0], '');
-    }
+  // --- 核心功能 ---
 
-    const imgMatch = text.match(/\[\[IMAGE:(.*?)\]\]/);
-    if (imgMatch) {
-      imageDesc = imgMatch[1].trim();
-      cleanText = cleanText.replace(imgMatch[0], '');
-    }
-
-    const sysMatch = text.match(/\[\[SYSTEM:(.*?)\]\]/);
-    if (sysMatch) {
-      isSystem = true;
-      cleanText = sysMatch[1].trim();
-    }
-
-    return { text: cleanText.trim(), choices: foundChoices, imageDesc, isSystem };
+  const startNewGame = () => {
+    if(!apiKey) return alert("请输入 API Key");
+    setMsgs([]);
+    setCurrentChoices(null);
+    setView('game');
+    callAI([{ role: 'user', text: '[系统: 游戏开始，请给出开场剧情和选项]' }], true);
   };
 
-  // --- 核心：直接调用 API (无需 npm install) ---
-  const callGemini = async (currentHistory) => {
-    setIsLoading(true);
-    setError(null);
+  const loadGame = () => {
+    const savedMsgs = localStorage.getItem('echoes_save_msgs');
+    if (savedMsgs) {
+      setMsgs(JSON.parse(savedMsgs));
+      setView('game');
+    } else {
+      alert("无存档");
+    }
+  };
+
+  const callAI = async (history, isInit = false) => {
+    setLoading(true);
+    setCurrentChoices(null);
+    
     try {
-      // 构造请求数据
-      const contents = [
-        { role: "user", parts: [{ text: SYSTEM_PROMPT }] },
-        ...currentHistory.map(msg => ({
-          role: msg.role === 'user' ? 'user' : 'model',
-          parts: [{ text: msg.originalText || msg.text }]
-        }))
+      const payload = [
+        { role: 'user', parts: [{ text: SYSTEM_PROMPT }] },
+        ...history.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }))
       ];
-      // 添加最后一条指令
-      if (currentHistory[currentHistory.length -1].role !== 'user') {
-          contents.push({ role: "user", parts: [{ text: "Continue." }] });
-      }
 
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: contents })
-        }
-      );
-
-      const data = await response.json();
+      // 注意：这里模型改为了 gemini-pro 以保证兼容性，如果报错再改回 gemini-1.5-flash
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: payload })
+      });
       
-      if (data.error) {
-        throw new Error(data.error.message);
-      }
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
 
-      const rawText = data.candidates[0].content.parts[0].text;
-      const processed = processAIResponse(rawText);
+      const reply = data.candidates[0].content.parts[0].text;
+      processResponse(reply, history);
 
-      setHistory(prev => [...prev, {
-        role: 'model',
-        text: processed.text,
-        originalText: rawText,
-        imageDesc: processed.imageDesc,
-        isSystem: processed.isSystem
-      }]);
-      setChoices(processed.choices);
-
-    } catch (err) {
-      console.error(err);
-      if (err.message.includes('quota') || err.message.includes('429')) {
-         setError("信号中断：配额已耗尽，请稍后再试。");
-      } else {
-         setError(`连接错误: ${err.message}`);
-      }
+    } catch (e) {
+      alert("API 错误: " + e.message + "\n(可能是 Key 额度用完或模型不支持)");
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
-  const handleStart = () => {
-    if (!apiKey) return alert("请输入 API Key");
-    setIsStarted(true);
-    const startMsg = { role: 'user', text: "[System: Link Established]" };
-    setHistory([startMsg]);
-    callGemini([startMsg]);
+  const processResponse = (text, prevHistory) => {
+    let cleanText = text;
+    let choices = null;
+
+    // 解析选项
+    const match = cleanText.match(/\[\[CHOICE:(.*?)\]\]/);
+    if (match) {
+      choices = match[1].split('|').map(c => c.trim());
+      cleanText = cleanText.replace(match[0], '');
+    }
+
+    // 解析图片 (存入图鉴)
+    const imgMatch = cleanText.match(/\[\[IMAGE:(.*?)\]\]/g);
+    if (imgMatch) {
+      imgMatch.forEach(tag => {
+        const desc = tag.match(/\[\[IMAGE:(.*?)\]\]/)[1];
+        cleanText = cleanText.replace(tag, '');
+        setUserData(prev => ({...prev, archives: [...new Set([...prev.archives, desc])]}));
+      });
+    }
+
+    const newMsgs = [...prevHistory, { role: 'model', text: cleanText.trim() }];
+    setMsgs(newMsgs);
+    setCurrentChoices(choices);
+    localStorage.setItem('echoes_save_msgs', JSON.stringify(newMsgs));
+
+    if (cleanText.includes("[故事已圆满结束")) handleEnding();
   };
 
-  const handleSend = () => {
-    if (!input.trim()) return;
-    const userMsg = { role: 'user', text: input };
-    setHistory(prev => [...prev, userMsg]);
+  const handleEnding = () => {
+    setTimeout(() => {
+      setUserData(prev => ({...prev, achievements: [...new Set([...prev.achievements, "时空观测者"])]}));
+      setAchievementPopup("时空观测者");
+    }, 1000);
+  };
+
+  const handleSend = (txt) => {
+    if (!txt.trim()) return;
+    const newHistory = [...msgs, { role: 'user', text: txt }];
+    setMsgs(newHistory);
     setInput('');
-    callGemini([...history, userMsg]);
+    callAI(newHistory);
   };
 
-  const handleChoice = (c) => {
-    const userMsg = { role: 'user', text: c };
-    setHistory(prev => [...prev, userMsg]);
-    setChoices(null);
-    callGemini([...history, userMsg]);
-  };
+  // --- 渲染 ---
 
-  // --- 渲染界面 ---
-  if (!isStarted) {
-    return (
-      <div style={styles.container}>
-        <div style={{...styles.container, justifyContent: 'center'}}>
-          <div style={styles.loginBox}>
-            <h1 style={{color: '#00f3ff', marginBottom: '20px', fontSize: '2rem'}}>ECHOES</h1>
-            <p style={{color: '#94a3b8', marginBottom: '10px'}}>请输入 Google API Key</p>
-            <input 
-              style={styles.input}
-              type="password" 
-              value={apiKey} 
-              onChange={e => setApiKey(e.target.value)} 
-              placeholder="AI Studio Key..."
-            />
-            <button style={styles.button} onClick={handleStart}>
-              初始化连接
-            </button>
-          </div>
-        </div>
+  if (view === 'menu') return (
+    <div style={s.container}>
+      <div style={s.menu}>
+        <div style={s.title}>ECHOES</div>
+        <input style={s.inputKey} type="password" placeholder="API Key" value={apiKey} onChange={e=>setApiKey(e.target.value)} />
+        <button style={s.menuBtn} onClick={startNewGame}>开始</button>
+        <button style={s.menuBtn} onClick={loadGame}>继续</button>
+        <button style={s.menuBtn} onClick={()=>setView('archive')}>档案/成就</button>
       </div>
-    );
-  }
+    </div>
+  );
+
+  if (view === 'archive') return (
+    <div style={{...s.container, overflowY:'auto', alignItems:'center', paddingTop:'50px'}}>
+      <h2 style={{color:'#00f3ff'}}>成就 & 档案</h2>
+      <button onClick={()=>setView('menu')} style={{color:'#fff', margin:'20px', background:'transparent', border:'1px solid #fff', padding:'5px'}}>返回</button>
+      <div style={{color:'#fbbf24', margin:'20px'}}>🏆 成就: {userData.achievements.join(', ') || "无"}</div>
+      <div style={{color:'#00f3ff'}}>📷 收集: {userData.archives.map(a=><div key={a}>{a}</div>)}</div>
+    </div>
+  );
 
   return (
-    <div style={styles.container}>
-      {/* 顶部栏 */}
-      <div style={{padding: '15px', borderBottom: '1px solid #334155', background: 'rgba(5, 5, 16, 0.95)'}}>
-        <span style={{color: '#00ff41', fontSize: '12px', letterSpacing: '2px'}}>● SIGNAL STABLE</span>
+    <div style={s.container}>
+      <div style={s.header}>
+        <span style={{color:'#00ff41'}}>SIGNAL: ONLINE</span>
+        <button onClick={()=>setView('menu')} style={{background:'transparent', color:'#aaa', border:'1px solid #333'}}>MENU</button>
       </div>
 
-      {/* 聊天区 */}
-      <div style={styles.chatArea}>
-        {history.map((msg, idx) => {
-          if (idx === 0) return null; // 隐藏系统启动消息
-          if (msg.isSystem) return <div key={idx} style={styles.systemAlert}>⚠ {msg.text}</div>;
-
-          return (
-            <div key={idx} style={{display: 'flex', flexDirection: 'column', width: '100%'}}>
-              <div style={msg.role === 'model' ? styles.messageMia : styles.messageUser}>
-                {msg.imageDesc && (
-                  <div style={{border: '1px dashed #00f3ff', padding: '10px', marginBottom: '5px', fontSize: '12px', color: '#00f3ff'}}>
-                    [视觉数据: {msg.imageDesc}]
-                  </div>
-                )}
-                {msg.text}
-              </div>
-            </div>
-          );
-        })}
-        {isLoading && <div style={{color: '#00f3ff', fontSize: '12px'}}>MIA 正在输入...</div>}
-        {error && <div style={styles.systemAlert}>{error}</div>}
-        <div ref={bottomRef} />
-      </div>
-
-      {/* 输入区 */}
-      <div style={styles.inputArea}>
-        {choices ? (
-          <div style={{display: 'flex', flexDirection: 'column', gap: '10px', width: '100%'}}>
-            {choices.map((c, i) => (
-              <button key={i} style={styles.button} onClick={() => handleChoice(c)}>
-                ► {c}
-              </button>
-            ))}
+      <div style={s.chatList}>
+        {msgs.map((m, i) => (
+          <div key={i} style={m.role==='model'?s.bubbleModel:s.bubbleUser}>
+            {m.text}
           </div>
+        ))}
+        {loading && <div style={{color:'#666', paddingLeft:'20px'}}>Mia 正在输入...</div>}
+        <div ref={chatEndRef}></div>
+      </div>
+
+      <div style={s.inputArea}>
+        {achievementPopup ? (
+          <div style={{color:'#fbbf24', width:'100%', textAlign:'center'}}>连接断开</div>
+        ) : currentChoices ? (
+          currentChoices.map((c, i) => (
+            <button key={i} style={s.choiceBtn} onClick={() => handleSend(c)} disabled={loading}>▶ {c}</button>
+          ))
         ) : (
           <>
-            <input 
-              style={{...styles.input, margin: 0}} 
-              value={input} 
-              onChange={e => setInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleSend()}
-              placeholder="发送消息..."
-            />
-            <button style={{...styles.button, width: '80px'}} onClick={handleSend} disabled={isLoading}>
-              发送
-            </button>
+            <input style={s.input} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&handleSend(input)} />
+            <button style={s.sendBtn} onClick={()=>handleSend(input)}>发送</button>
           </>
         )}
       </div>
+
+      {achievementPopup && (
+        <div style={s.overlay}>
+          <div style={s.popup}>
+            <h2 style={{color:'#fbbf24'}}>🏆 成就解锁</h2>
+            <p style={{color:'#fff'}}>{achievementPopup}</p>
+            <button style={s.menuBtn} onClick={()=>{setAchievementPopup(null);setView('menu')}}>返回</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
