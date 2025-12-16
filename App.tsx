@@ -1,94 +1,38 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React from 'react';
+import ChatInterface from './components/ChatInterface';
 
-// 样式定义
-const s = {
-  container: { position: 'fixed' as 'fixed', inset: 0, background: '#000', color: '#fff', fontFamily: 'monospace', display: 'flex', flexDirection: 'column' as 'column', zIndex: 99999 },
-  menu: { flex: 1, display: 'flex', flexDirection: 'column' as 'column', alignItems: 'center', justifyContent: 'center', gap: '20px' },
-  chat: { flex: 1, overflowY: 'auto' as 'auto', padding: '20px', display: 'flex', flexDirection: 'column' as 'column', gap: '15px' },
-  inputArea: { padding: '20px', borderTop: '1px solid #333', display: 'flex', gap: '10px', background: '#111' },
-  bubbleM: { alignSelf: 'flex-start', background: '#111', border: '1px solid #0ff', padding: '10px', borderRadius: '5px', maxWidth: '80%' },
-  bubbleU: { alignSelf: 'flex-end', background: '#222', border: '1px solid #f05', padding: '10px', borderRadius: '5px', maxWidth: '80%' },
-  btn: { padding: '10px 20px', background: '#333', color: '#fff', border: '1px solid #fff', cursor: 'pointer' },
-  input: { flex: 1, padding: '10px', background: '#222', border: '1px solid #444', color: '#fff' }
+const App: React.FC = () => {
+  return (
+    <div className="flex items-center justify-center h-screen bg-cyber-black relative overflow-hidden">
+       {/* Anime/Cyberpunk Background Effects */}
+      <div className="absolute inset-0 overflow-hidden z-0">
+         {/* Deep gradient base */}
+         <div className="absolute inset-0 bg-gradient-to-b from-slate-900 via-[#0a0a1a] to-black"></div>
+         
+         {/* Neon Orbs */}
+         <div className="absolute top-[10%] left-[5%] w-[40vw] h-[40vw] rounded-full bg-neon-purple/10 blur-[120px] animate-pulse-fast"></div>
+         <div className="absolute bottom-[10%] right-[5%] w-[40vw] h-[40vw] rounded-full bg-neon-cyan/10 blur-[120px] animate-pulse-fast" style={{ animationDelay: '1s' }}></div>
+         
+         {/* Grid Floor */}
+         <div className="absolute bottom-0 left-0 right-0 h-[50vh] bg-[linear-gradient(to_bottom,transparent_0%,rgba(0,243,255,0.05)_100%)]"></div>
+         <div className="absolute bottom-0 left-[-50%] right-[-50%] h-[50vh] opacity-20" 
+              style={{ 
+                backgroundImage: 'linear-gradient(0deg, transparent 24%, rgba(0, 243, 255, .3) 25%, rgba(0, 243, 255, .3) 26%, transparent 27%, transparent 74%, rgba(0, 243, 255, .3) 75%, rgba(0, 243, 255, .3) 76%, transparent 77%, transparent), linear-gradient(90deg, transparent 24%, rgba(0, 243, 255, .3) 25%, rgba(0, 243, 255, .3) 26%, transparent 27%, transparent 74%, rgba(0, 243, 255, .3) 75%, rgba(0, 243, 255, .3) 76%, transparent 77%, transparent)',
+                backgroundSize: '50px 50px',
+                transform: 'perspective(500px) rotateX(60deg) translateY(100px)'
+              }}>
+         </div>
+      </div>
+      
+      <div className="w-full h-full md:h-[85vh] md:max-h-[900px] md:w-[500px] z-10 relative">
+        <ChatInterface />
+        
+        {/* Decorative borders outside main chat */}
+        <div className="hidden md:block absolute -left-4 top-10 bottom-10 w-[1px] bg-gradient-to-b from-transparent via-neon-cyan/50 to-transparent"></div>
+        <div className="hidden md:block absolute -right-4 top-10 bottom-10 w-[1px] bg-gradient-to-b from-transparent via-neon-pink/50 to-transparent"></div>
+      </div>
+    </div>
+  );
 };
 
-const SYSTEM_PROMPT = "你扮演Mia。第一句话必须描述现状并给出两个选项[[CHOICE: A | B]]。回复简短。";
-
-export default function App() {
-  const [view, setView] = useState('menu');
-  const [apiKey, setApiKey] = useState(localStorage.getItem('gemini_key') || '');
-  const [msgs, setMsgs] = useState<any[]>([]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [choices, setChoices] = useState<string[] | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => { localStorage.setItem('gemini_key', apiKey); }, [apiKey]);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, choices, loading]);
-
-  const start = () => {
-    if (!apiKey) return alert("请输入Key");
-    setMsgs([]); setChoices(null); setView('game');
-    callAI([{ role: 'user', text: '[系统: 游戏开始]' }]);
-  };
-
-  const callAI = async (history: any[]) => {
-    setLoading(true);
-    setChoices(null);
-    try {
-      const contents = [{ role: 'user', parts: [{ text: SYSTEM_PROMPT }] }, ...history.map(m => ({ role: m.role==='user'?'user':'model', parts: [{ text: m.text }] }))];
-      
-      // 👇👇👇 这里的链接里绝对没有 1.5-flash 了，只有 gemini-pro 👇👇👇
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${apiKey}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents })
-      });
-      const data = await res.json();
-      
-      if (data.error) throw new Error(data.error.message);
-      
-      const text = data.candidates[0].content.parts[0].text;
-      const match = text.match(/\[\[CHOICE:(.*?)\]\]/);
-      const cleanText = text.replace(match ? match[0] : '', '');
-      const newChoices = match ? match[1].split('|').map((c: string) => c.trim()) : null;
-
-      setMsgs([...history, { role: 'model', text: cleanText }]);
-      setChoices(newChoices);
-    } catch (e: any) {
-      alert("API 错误: " + e.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const send = (txt: string) => {
-    const newHist = [...msgs, { role: 'user', text: txt }];
-    setMsgs(newHist); setInput('');
-    callAI(newHist);
-  };
-
-  if (view === 'menu') return (
-    <div style={s.container}>
-      {/* 👇👇👇 如果你没看到这个标题，说明更新没成功 👇👇👇 */}
-      <h1 style={{fontSize: '24px', fontWeight: 'bold'}}>ECHOES (最终验证版)</h1>
-      <p style={{color: '#666', marginBottom: '20px'}}>模型: gemini-pro</p>
-      
-      <input style={s.input} type="password" placeholder="粘贴您的 API Key" value={apiKey} onChange={e=>setApiKey(e.target.value)} />
-      <button style={s.btn} onClick={start}>开始连接</button>
-    </div>
-  );
-
-  return (
-    <div style={s.container}>
-      <div style={s.chat}>
-        {msgs.map((m, i) => <div key={i} style={m.role==='model'?s.bubbleM:s.bubbleU}>{m.text}</div>)}
-        {loading && <div>...</div>}
-        <div ref={endRef}></div>
-      </div>
-      <div style={s.inputArea}>
-        {choices ? choices.map(c => <button key={c} style={s.btn} onClick={()=>send(c)}>{c}</button>) : 
-        <><input style={s.input} value={input} onChange={e=>setInput(e.target.value)} /><button style={s.btn} onClick={()=>send(input)}>发送</button></>}
-      </div>
-    </div>
-  );
-}
+export default App;
