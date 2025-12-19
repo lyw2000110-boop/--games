@@ -7,9 +7,10 @@ interface MessageBubbleProps {
   message: Message;
   isLast: boolean;
   onTypingComplete?: () => void;
+  typingSpeed?: number;
 }
 
-const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isLast, onTypingComplete }) => {
+const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isLast, onTypingComplete, typingSpeed = 50 }) => {
   const isMia = message.sender === 'mia';
   const isKai = message.sender === 'kai';
   const isSystem = message.sender === 'system';
@@ -50,11 +51,12 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isLast, onTyping
     );
   }
 
-  // Narrative messages
+  // Narrative messages (Dramatic Scene Descriptions)
+  // Re-styled as per user request: Blue-green (Cyan), Centered, Reduced Brightness (Lower opacity)
   if (isNarrative) {
     return (
-      <div className="flex w-full justify-center my-4 animate-fade-in px-8">
-        <span className="text-sm text-slate-500 italic font-sans text-center leading-relaxed max-w-[90%]">
+      <div className="flex w-full justify-center my-10 animate-fade-in px-10 relative">
+        <span className="text-xs sm:text-sm text-neon-cyan/50 font-medium font-sans text-center leading-relaxed max-w-[85%] tracking-widest italic">
           {message.text}
         </span>
       </div>
@@ -168,7 +170,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isLast, onTyping
     );
   } else if (isLast && (isMia || isKai) && !message.imageUrl) {
     // Slower typewriter speed (80ms per char)
-    content = <Typewriter text={message.text} onComplete={onTypingComplete} speed={80} />;
+    content = <Typewriter text={message.text} onComplete={onTypingComplete} speed={typingSpeed} />;
   }
 
   // Visuals for Kai vs Mia

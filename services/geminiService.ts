@@ -1,9 +1,9 @@
 
-import { GoogleGenAI, ChatSession, GenerateContentResponse, Content } from "@google/genai";
+import { GoogleGenAI, Chat, GenerateContentResponse, Content } from "@google/genai";
 import { SYSTEM_PROMPT } from "../constants";
 import { Message, ServiceState } from "../types";
 
-let chatSession: ChatSession | null = null;
+let chatSession: Chat | null = null;
 let aiInstance: GoogleGenAI | null = null;
 
 // --- OFFLINE / FALLBACK STATE MANAGEMENT ---
@@ -11,9 +11,8 @@ let useOfflineMode = false;
 let offlineStoryIndex = 0;
 
 // --- DYNAMIC IMAGE GENERATION (CANVAS) ---
-// Generates a vivid cyberpunk captcha-style image
 const generateCaptchaImage = (text: string): string => {
-  if (typeof document === 'undefined') return ""; // Guard for SSR
+  if (typeof document === 'undefined') return ""; 
 
   const width = 600;
   const height = 400;
@@ -23,83 +22,64 @@ const generateCaptchaImage = (text: string): string => {
   const ctx = canvas.getContext('2d');
   if (!ctx) return "";
 
-  // 1. Background (Cyber Dark)
   ctx.fillStyle = '#050510';
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Neon Noise/Glitch Background
-  const colors = ['#ff0055', '#00f3ff', '#bd00ff', '#00ff41']; // Neon Pink, Cyan, Purple, Green
+  const colors = ['#ff0055', '#00f3ff', '#bd00ff', '#00ff41'];
   
-  // Random lines
   for (let i = 0; i < 30; i++) {
     ctx.beginPath();
-    ctx.strokeStyle = colors[Math.floor(Math.random() * colors.length)] + '40'; // Low opacity
+    ctx.strokeStyle = colors[Math.floor(Math.random() * colors.length)] + '40';
     ctx.lineWidth = Math.random() * 5 + 1;
     ctx.moveTo(Math.random() * width, Math.random() * height);
     ctx.lineTo(Math.random() * width, Math.random() * height);
     ctx.stroke();
   }
 
-  // Random blocks
   for (let i = 0; i < 10; i++) {
     ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)] + '20';
     ctx.fillRect(Math.random() * width, Math.random() * height, Math.random() * 100, Math.random() * 50);
   }
 
-  // 3. The "Code" or Text
-  // Extract numbers or use random fallback
   let displayCode = text.match(/\d+/g)?.join(' ') || "";
-  
-  // If no numbers found in prompt, verify if prompt implies a specific visual or just abstract
   if (!displayCode) {
-      // Generate a random hex code for aesthetics if no specific number was requested
       displayCode = Math.random().toString(16).substr(2, 6).toUpperCase(); 
   }
 
   ctx.save();
-  // Center transform
   ctx.translate(width / 2, height / 2);
-  
-  // Skew/Rotate for Captcha feel
   ctx.rotate((Math.random() - 0.5) * 0.2); 
-  
   ctx.font = 'bold 80px "Courier New", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Glitch Text Effect (Layers)
-  // Layer 1: Cyan Offset
   ctx.fillStyle = '#00f3ff';
   ctx.globalAlpha = 0.7;
   ctx.fillText(displayCode, -5, -5);
 
-  // Layer 2: Pink Offset
   ctx.fillStyle = '#ff0055';
   ctx.globalAlpha = 0.7;
   ctx.fillText(displayCode, 5, 5);
 
-  // Layer 3: White Main
   ctx.fillStyle = '#ffffff';
   ctx.globalAlpha = 1.0;
   ctx.fillText(displayCode, 0, 0);
 
   ctx.restore();
 
-  // 4. Foreground Interference (Scanlines)
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   for (let i = 0; i < height; i += 4) {
     ctx.fillRect(0, i, width, 1);
   }
 
-  // 5. Digital Noise Overlay
   const imageData = ctx.getImageData(0, 0, width, height);
   const data = imageData.data;
   for (let i = 0; i < data.length; i += 4) {
      if (Math.random() < 0.1) {
          const val = Math.random() * 255;
-         data[i] = val; // r
-         data[i+1] = val; // g
-         data[i+2] = val; // b
+         data[i] = val; 
+         data[i+1] = val; 
+         data[i+2] = val; 
      }
   }
   ctx.putImageData(imageData, 0, 0);
@@ -107,7 +87,7 @@ const generateCaptchaImage = (text: string): string => {
   return canvas.toDataURL('image/jpeg', 0.8);
 };
 
-// --- RICH LOCAL SCRIPT (Follows Chapter 1 Flow) ---
+// --- RICH LOCAL SCRIPT ---
 const LOCAL_STORY_SCRIPT = [
   // Index 0: Intro
   `**第一章：午夜讯号 (Chapter 1: Midnight Signal)**
@@ -190,8 +170,6 @@ const getAIInstance = () => {
   return aiInstance;
 };
 
-// --- STATE IMPORT/EXPORT FOR SAVES ---
-
 export const getServiceState = (): ServiceState => {
   return {
     offlineStoryIndex,
@@ -207,16 +185,18 @@ export const restoreServiceState = (state: ServiceState) => {
 // --- MAIN FUNCTIONS ---
 
 export const initializeChat = async (): Promise<string> => {
-  // Reset states
   offlineStoryIndex = 0;
   useOfflineMode = false;
-  
+  return createSessionAndGetFirstMessage();
+};
+
+const createSessionAndGetFirstMessage = async (): Promise<string> => {
   try {
     const ai = getAIInstance();
     if (!ai) throw new Error("No API Instance");
 
     chatSession = ai.chats.create({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3-flash-preview',
       config: {
         systemInstruction: SYSTEM_PROMPT,
         temperature: 0.8,
@@ -228,58 +208,71 @@ export const initializeChat = async (): Promise<string> => {
     const timeContext = `Current Real World Time: 2025-${now.getMonth() + 1}-${now.getDate()} ${now.toLocaleTimeString()}.`;
     
     const response: GenerateContentResponse = await chatSession.sendMessage({ 
-        message: `Start Chapter 1. ${timeContext} Important: Provide 2-3 choices for the user immediately to stabilize the link. Do NOT use "Reply:" prefix in choices.` 
+        message: `Start Chapter 1. ${timeContext} Important: Provide 2-3 choices for the user immediately to stabilize the link.` 
     });
     
     return response.text || LOCAL_STORY_SCRIPT[0];
 
   } catch (error) {
-    console.warn("Init failed or Quota Exceeded. Switching to Offline Mode:", error);
+    console.warn("Session creation failed. Fallback to offline mode.", error);
     useOfflineMode = true;
-    offlineStoryIndex = 1;
-    return LOCAL_STORY_SCRIPT[0];
+    if (offlineStoryIndex === 0) {
+        offlineStoryIndex = 1;
+        return LOCAL_STORY_SCRIPT[0];
+    }
+    return getNextOfflineMessage();
   }
 };
 
+/**
+ * Rebuilds the Gemini chat session from message history.
+ * Ensures the model remembers previous context.
+ */
 export const restoreChatSession = async (messageHistory: Message[]) => {
   try {
     const ai = getAIInstance();
-    // Use stored offline mode state if applicable
-    if (useOfflineMode || !ai) {
-        return; 
-    }
+    // If we're strictly offline, don't try to restore the Gemini session
+    if (useOfflineMode || !ai) return; 
 
     const history: Content[] = [];
-    history.push({ role: 'user', parts: [{ text: "Start Chapter 1" }] });
-
+    
+    // Convert flat message list to alternating user/model turns
     let currentRole: 'user' | 'model' | null = null;
-    let currentParts: string[] = [];
+    let currentTextParts: string[] = [];
 
     const pushTurn = () => {
-      if (currentRole && currentParts.length > 0) {
+      if (currentRole && currentTextParts.length > 0) {
         history.push({
           role: currentRole,
-          parts: [{ text: currentParts.join("\n") }]
+          parts: [{ text: currentTextParts.join("\n") }]
         });
-        currentParts = [];
+        currentTextParts = [];
       }
     };
 
-    messageHistory.forEach(msg => {
-      const targetRole = msg.sender === 'user' ? 'user' : 'model';
-      // Map system/narrative to model for context continuity
-      const mappedRole = (msg.sender === 'system' || msg.sender === 'narrative' || msg.sender === 'kai') ? 'model' : targetRole;
+    messageHistory.forEach((msg) => {
+      // User is 'user', everything else (Mia, System, Kai, Narrative) is part of 'model' turn context
+      const role = msg.sender === 'user' ? 'user' : 'model';
       
-      if (mappedRole !== currentRole) {
-        pushTurn(); 
-        currentRole = mappedRole;
+      if (role !== currentRole) {
+        pushTurn();
+        currentRole = role;
       }
-      currentParts.push(msg.text);
+      currentTextParts.push(msg.text);
     });
     pushTurn();
 
+    // The first turn in a Gemini chat must be from the 'user'
+    // If the first message in our history is Mia (model), we need a dummy user prompt to start the context
+    if (history.length > 0 && history[0].role === 'model') {
+      history.unshift({
+        role: 'user',
+        parts: [{ text: "[系统指令：请开启第一章通讯链路]" }]
+      });
+    }
+
     chatSession = ai.chats.create({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3-flash-preview',
       config: {
         systemInstruction: SYSTEM_PROMPT,
         temperature: 0.8,
@@ -289,8 +282,9 @@ export const restoreChatSession = async (messageHistory: Message[]) => {
     });
 
   } catch (e) {
-    console.error("Failed to restore session", e);
-    useOfflineMode = true;
+    console.error("Failed to restore Gemini chat session", e);
+    // Don't force offline mode here unless it's a critical failure, 
+    // just fallback to creating a fresh session on next message if needed.
   }
 };
 
@@ -300,30 +294,33 @@ export const sendMessageToMia = async (userMessage: string): Promise<string> => 
   }
 
   try {
+    // Lazy initialization if session was lost
     if (!chatSession) {
-         try {
-            await initializeChat();
-            if (useOfflineMode) return getNextOfflineMessage();
-         } catch {
-            useOfflineMode = true;
-            return getNextOfflineMessage();
+         const ai = getAIInstance();
+         if (ai) {
+            chatSession = ai.chats.create({
+              model: 'gemini-3-flash-preview',
+              config: { systemInstruction: SYSTEM_PROMPT }
+            });
+         } else {
+             useOfflineMode = true;
+             return getNextOfflineMessage();
          }
     }
     
-    if (!chatSession) throw new Error("Session creation failed");
-
     const response: GenerateContentResponse = await chatSession.sendMessage({ message: userMessage });
     return response.text || "";
 
   } catch (error: any) {
-    console.warn("API Call Failed (Likely Quota). Switching to Offline Script:", error);
+    console.warn("API Call Failed. Switching to Offline Script:", error);
+    // If we hit a quota or network error, use the local script to keep the experience going
     useOfflineMode = true;
     return getNextOfflineMessage();
   }
 };
 
 const getNextOfflineMessage = async (): Promise<string> => {
-    const randomDelay = Math.floor(Math.random() * 1000) + 500; 
+    const randomDelay = Math.floor(Math.random() * 800) + 400; 
     await new Promise(resolve => setTimeout(resolve, randomDelay));
 
     let content = "";
@@ -331,13 +328,12 @@ const getNextOfflineMessage = async (): Promise<string> => {
         content = LOCAL_STORY_SCRIPT[offlineStoryIndex];
         offlineStoryIndex++;
     } else {
-        content = LOCAL_STORY_SCRIPT[LOCAL_STORY_SCRIPT.length - 1];
+        content = `[系统：信号极其微弱，链路已无法承载高带宽通讯。]
+(检测到网络异常且剧本内容已耗尽。请在更稳定的网络环境下点击“存档”并刷新页面重试。)`;
     }
     return content;
 };
 
 export const generateGameImage = async (description: string): Promise<string | null> => {
-  // Use Client-Side Canvas Generation for Cyberpunk Captcha style
-  // We extract numbers from description if possible to link to dialogue
   return generateCaptchaImage(description);
 };

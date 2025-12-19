@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+
+import React, { useState, useEffect, useRef } from 'react';
 
 interface TypewriterProps {
   text: string;
@@ -8,21 +9,29 @@ interface TypewriterProps {
 
 const Typewriter: React.FC<TypewriterProps> = ({ text, speed = 30, onComplete }) => {
   const [displayedText, setDisplayedText] = useState('');
+  const indexRef = useRef(0);
+
+  // Reset when text changes
+  useEffect(() => {
+    setDisplayedText('');
+    indexRef.current = 0;
+  }, [text]);
 
   useEffect(() => {
-    let index = 0;
-    const intervalId = setInterval(() => {
-      setDisplayedText((prev) => prev + text.charAt(index));
-      index++;
-      if (index === text.length) {
-        clearInterval(intervalId);
+    // Basic interval based typer
+    const timer = setInterval(() => {
+      if (indexRef.current < text.length) {
+        // Append next character
+        setDisplayedText((prev) => prev + text.charAt(indexRef.current));
+        indexRef.current += 1;
+      } else {
+        clearInterval(timer);
         if (onComplete) onComplete();
       }
     }, speed);
 
-    return () => clearInterval(intervalId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, speed]);
+    return () => clearInterval(timer);
+  }, [text, speed, onComplete]);
 
   return <span>{displayedText}</span>;
 };
