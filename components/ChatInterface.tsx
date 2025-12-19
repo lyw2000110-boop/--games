@@ -26,6 +26,8 @@ interface ParsedResponse {
 }
 
 const TYPING_SPEED = 80; 
+const ACTIVE_SESSION_KEY = 'echoes_active_session';
+const SAVE_SLOTS_KEY = 'echoes_save_slots';
 
 const ChatInterface: React.FC = () => {
   // Game State
@@ -57,12 +59,26 @@ const ChatInterface: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Load Save Slots from LocalStorage on mount
+  // Persistent Active Session Sync
   useEffect(() => {
-    const saved = localStorage.getItem('echoes_save_slots');
-    if (saved) {
+    if (messages.length > 0 && !initialLoading) {
+      const sessionData = {
+        messages,
+        signalStrength,
+        currentChoices,
+        isGameEnded,
+        serviceState: getServiceState()
+      };
+      localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(sessionData));
+    }
+  }, [messages, signalStrength, currentChoices, isGameEnded, initialLoading]);
+
+  // Load Save Slots & Active Session on mount
+  useEffect(() => {
+    const savedSlots = localStorage.getItem(SAVE_SLOTS_KEY);
+    if (savedSlots) {
       try {
-        const parsed = JSON.parse(saved);
+        const parsed = JSON.parse(savedSlots);
         const fixed = parsed.map((slot: any) => ({
            ...slot,
            messages: slot.messages.map((m: any) => ({
@@ -75,34 +91,55 @@ const ChatInterface: React.FC = () => {
         console.error("Failed to parse saves", e);
       }
     }
-  }, []);
 
-  // AUTO START GAME Logic
-  useEffect(() => {
-    let mounted = true;
-    const autoStart = async () => {
-      if (messages.length > 0) {
-        setInitialLoading(false);
-        return;
+    const restoreActiveSession = async () => {
+      const activeData = localStorage.getItem(ACTIVE_SESSION_KEY);
+      if (activeData) {
+        try {
+          const parsed = JSON.parse(activeData);
+          const fixedMessages = parsed.messages.map((m: any) => ({
+            ...m,
+            timestamp: new Date(m.timestamp)
+          }));
+          
+          setMessages(fixedMessages);
+          setSignalStrength(parsed.signalStrength || INITIAL_SIGNAL_STRENGTH);
+          setCurrentChoices(parsed.currentChoices || []);
+          setIsGameEnded(parsed.isGameEnded || false);
+          
+          if (parsed.serviceState) {
+            restoreServiceState(parsed.serviceState);
+          }
+          
+          // Re-sync AI context
+          await restoreChatSession(fixedMessages);
+          setInitialLoading(false);
+          return true;
+        } catch (e) {
+          console.error("Failed to restore active session", e);
+        }
       }
+      return false;
+    };
+
+    const autoStart = async () => {
+      const restored = await restoreActiveSession();
+      if (restored) return;
+
       setIsTyping(true);
       try {
         const response = await initializeChat();
-        if (mounted) {
-           await handleAiResponse(response);
-           setInitialLoading(false);
-        }
+        await handleAiResponse(response);
       } catch (e) {
         console.error("Auto-start failed", e);
-        if (mounted) {
-           addMessage("Connection Interrupted. Please refresh.", 'system');
-           setInitialLoading(false);
-           setIsSystemBusy(true); 
-        }
+        addMessage("Connection Interrupted. Please refresh.", 'system');
+        setIsSystemBusy(true); 
+      } finally {
+        setInitialLoading(false);
       }
     };
+
     autoStart();
-    return () => { mounted = false; };
   }, []); 
 
   const formatTextWithEmojis = (text: string): string => {
@@ -282,6 +319,7 @@ const ChatInterface: React.FC = () => {
 
   const handleRestart = async () => {
     if (!window.confirm("WARNING: REBOOTING SYSTEM WILL ERASE MEMORY LOGS.\n\n确定要重启连接吗？")) return;
+    localStorage.removeItem(ACTIVE_SESSION_KEY);
     setMessages([]); setInputValue(''); setCurrentChoices([]); setSignalStrength(INITIAL_SIGNAL_STRENGTH);
     setInitialLoading(true); setIsSystemBusy(false); setIsTextAnimating(false); setIsGameEnded(false); 
     if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
@@ -310,7 +348,7 @@ const ChatInterface: React.FC = () => {
     updatedSlots.push(newSlot);
     updatedSlots.sort((a, b) => a.id - b.id);
     setSaveSlots(updatedSlots);
-    localStorage.setItem('echoes_save_slots', JSON.stringify(updatedSlots));
+    localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(updatedSlots));
     alert("记忆已存入系统归档。");
   };
 
@@ -340,7 +378,18 @@ const ChatInterface: React.FC = () => {
     // Signal re-loading to service
     await restoreChatSession(slot.messages);
     
+    // Immediately update active session cache to match loaded archive
+    const sessionData = {
+      messages: slot.messages,
+      signalStrength: slot.signalStrength,
+      currentChoices: slot.currentChoices,
+      isGameEnded: false,
+      serviceState: slot.serviceState
+    };
+    localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(sessionData));
+    
     setShowSaveMenu(false);
+    alert("时空链路已回溯至存档点。");
   };
 
   useEffect(() => {
