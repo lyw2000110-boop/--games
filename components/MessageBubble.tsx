@@ -21,21 +21,6 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isLast, onTyping
   // Format timestamp
   const timeStr = message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  // Check if it is a Chapter Title (starts with **Chapter or **第)
-  const isChapter = isSystem && (/^(\*\*?)?(Chapter|第[一二三四五]章)/i.test(message.text) || message.text.includes("Chapter"));
-
-  if (isChapter) {
-    return (
-      <div className="flex flex-col items-center justify-center my-10 animate-fade-in w-full">
-         <div className="w-full h-[1px] bg-gradient-to-r from-transparent via-neon-cyan to-transparent opacity-50 mb-2"></div>
-         <span className="text-neon-cyan font-bold tracking-[0.3em] uppercase text-sm font-sans relative z-10 px-4 py-1 bg-cyber-black/80 border-y border-neon-cyan/20">
-            {message.text.replace(/\*\*/g, '')}
-         </span>
-         <div className="w-full h-[1px] bg-gradient-to-r from-transparent via-neon-cyan to-transparent opacity-50 mt-2"></div>
-      </div>
-    );
-  }
-
   if (isSystem) {
     // Clean up text for display
     const cleanText = message.text.replace(/^\[?系统(提示)?：?|\[System\]/i, '').replace(/\]$/, '').trim();
@@ -52,7 +37,6 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isLast, onTyping
   }
 
   // Narrative messages (Dramatic Scene Descriptions)
-  // Re-styled as per user request: Blue-green (Cyan), Centered, Reduced Brightness (Lower opacity)
   if (isNarrative) {
     return (
       <div className="flex w-full justify-center my-10 animate-fade-in px-10 relative">
@@ -169,7 +153,6 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isLast, onTyping
       </div>
     );
   } else if (isLast && (isMia || isKai) && !message.imageUrl) {
-    // Slower typewriter speed (80ms per char)
     content = <Typewriter text={message.text} onComplete={onTypingComplete} speed={typingSpeed} />;
   }
 
@@ -186,7 +169,6 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isLast, onTyping
           <span className={`text-[9px] font-bold ${nameColor} mb-1 tracking-widest font-mono`}>{isKai ? 'KAI' : 'MIA'}</span>
           <div className={`w-10 h-10 rounded-sm bg-slate-900 border ${accentColor} overflow-hidden flex items-center justify-center relative`}>
                <div className={`absolute inset-0 ${bgPulse} animate-pulse`}></div>
-               {/* Simple Avatar Icon */}
                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={`w-6 h-6 ${iconColor} relative z-10`}>
                  <path fillRule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clipRule="evenodd" />
                </svg>
@@ -195,7 +177,6 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isLast, onTyping
       )}
       
       <div className={`max-w-[85%] flex flex-col ${(isMia || isKai) ? 'items-start mt-4' : 'items-end'}`}>
-        {/* Name tag for user */}
         {!(isMia || isKai) && <span className="text-[10px] text-neon-cyan font-mono mb-1 mr-1">YOU</span>}
 
         <div className={`px-4 py-3 relative backdrop-blur-md ${

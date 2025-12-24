@@ -10,88 +10,136 @@ let aiInstance: GoogleGenAI | null = null;
 let useOfflineMode = false;
 let offlineStoryIndex = 0;
 
-// --- DYNAMIC IMAGE GENERATION (CANVAS) ---
-const generateCaptchaImage = (text: string): string => {
+// --- DYNAMIC TEMPORAL RIFT IMAGE GENERATION (REPLACEMENT FOR CAPTCHA) ---
+/**
+ * 生成一种写实的、带有噪点和碎裂玻璃感的时空裂缝图像
+ */
+const generateTemporalRiftImage = (seedText: string): string => {
   if (typeof document === 'undefined') return ""; 
 
-  const width = 600;
-  const height = 400;
+  const width = 800;
+  const height = 500;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return "";
 
-  ctx.fillStyle = '#050510';
+  // 1. 背景：深邃的虚空
+  const gradient = ctx.createRadialGradient(width/2, height/2, 0, width/2, height/2, width);
+  gradient.addColorStop(0, '#101025');
+  gradient.addColorStop(1, '#050508');
+  ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, width, height);
 
-  const colors = ['#ff0055', '#00f3ff', '#bd00ff', '#00ff41'];
-  
-  for (let i = 0; i < 30; i++) {
-    ctx.beginPath();
-    ctx.strokeStyle = colors[Math.floor(Math.random() * colors.length)] + '40';
-    ctx.lineWidth = Math.random() * 5 + 1;
-    ctx.moveTo(Math.random() * width, Math.random() * height);
-    ctx.lineTo(Math.random() * width, Math.random() * height);
-    ctx.stroke();
-  }
-
-  for (let i = 0; i < 10; i++) {
-    ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)] + '20';
-    ctx.fillRect(Math.random() * width, Math.random() * height, Math.random() * 100, Math.random() * 50);
-  }
-
-  let displayCode = text.match(/\d+/g)?.join(' ') || "";
-  if (!displayCode) {
-      displayCode = Math.random().toString(16).substr(2, 6).toUpperCase(); 
-  }
-
+  // 2. 基础噪点层
   ctx.save();
-  ctx.translate(width / 2, height / 2);
-  ctx.rotate((Math.random() - 0.5) * 0.2); 
-  ctx.font = 'bold 80px "Courier New", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  ctx.fillStyle = '#00f3ff';
-  ctx.globalAlpha = 0.7;
-  ctx.fillText(displayCode, -5, -5);
-
-  ctx.fillStyle = '#ff0055';
-  ctx.globalAlpha = 0.7;
-  ctx.fillText(displayCode, 5, 5);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.globalAlpha = 1.0;
-  ctx.fillText(displayCode, 0, 0);
-
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 5000; i++) {
+    const x = Math.random() * width;
+    const y = Math.random() * height;
+    const size = Math.random() * 1.5;
+    ctx.fillStyle = Math.random() > 0.5 ? '#ffffff08' : '#00f3ff08';
+    ctx.fillRect(x, y, size, size);
+  }
   ctx.restore();
 
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  for (let i = 0; i < height; i += 4) {
-    ctx.fillRect(0, i, width, 1);
+  // 3. 核心：玻璃碎片 (Procedural Shards)
+  const drawShard = (x: number, y: number, size: number, color: string) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.random() * Math.PI * 2);
+    
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    const points = 3 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < points; i++) {
+      const angle = (i / points) * Math.PI * 2 + (Math.random() * 0.5);
+      const r = size * (0.5 + Math.random() * 0.5);
+      ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+    }
+    ctx.closePath();
+
+    // 填充碎片：半透明反射感
+    const shardGrad = ctx.createLinearGradient(-size, -size, size, size);
+    shardGrad.addColorStop(0, color + '44');
+    shardGrad.addColorStop(0.5, '#ffffff11');
+    shardGrad.addColorStop(1, color + '22');
+    
+    ctx.fillStyle = shardGrad;
+    ctx.fill();
+    
+    // 碎片边缘：锐利的白光/彩光
+    ctx.strokeStyle = '#ffffff88';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+    
+    // 增加色散边缘
+    ctx.strokeStyle = '#ff005544';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.restore();
+  };
+
+  // 散落大型碎片
+  for (let i = 0; i < 15; i++) {
+    const x = Math.random() * width;
+    const y = Math.random() * height;
+    const size = 50 + Math.random() * 150;
+    const colors = ['#00f3ff', '#ff0055', '#bd00ff', '#ffffff'];
+    drawShard(x, y, size, colors[Math.floor(Math.random() * colors.length)]);
   }
 
+  // 4. 时空扭曲感：色散条纹
+  ctx.save();
+  ctx.globalAlpha = 0.2;
+  for (let i = 0; i < 10; i++) {
+    const h = Math.random() * 2;
+    const y = Math.random() * height;
+    ctx.fillStyle = '#ff0055';
+    ctx.fillRect(0, y, width, h);
+    ctx.fillStyle = '#00f3ff';
+    ctx.fillRect(0, y + 2, width, h);
+  }
+  ctx.restore();
+
+  // 5. 扫描线与颗粒覆盖
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  for (let i = 0; i < height; i += 3) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(0, i, width, 1);
+  }
+  
+  // 随机噪点像素
   const imageData = ctx.getImageData(0, 0, width, height);
   const data = imageData.data;
   for (let i = 0; i < data.length; i += 4) {
-     if (Math.random() < 0.1) {
-         const val = Math.random() * 255;
-         data[i] = val; 
-         data[i+1] = val; 
-         data[i+2] = val; 
-     }
+    if (Math.random() < 0.08) {
+      const noise = Math.random() * 40;
+      data[i] = Math.min(255, data[i] + noise);
+      data[i+1] = Math.min(255, data[i+1] + noise);
+      data[i+2] = Math.min(255, data[i+2] + noise);
+    }
   }
   ctx.putImageData(imageData, 0, 0);
+  ctx.restore();
 
-  return canvas.toDataURL('image/jpeg', 0.8);
+  // 6. 边缘暗角
+  const vignette = ctx.createRadialGradient(width/2, height/2, width/4, width/2, height/2, width);
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(0,0,0,0.8)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, width, height);
+
+  return canvas.toDataURL('image/jpeg', 0.85);
 };
 
 // --- RICH LOCAL SCRIPT ---
 const LOCAL_STORY_SCRIPT = [
   // Index 0: Intro
-  `**第一章：午夜讯号 (Chapter 1: Midnight Signal)**
-[系统：时间链路已建立。当前时间：2034.11.04]
+  `[系统：时间链路已建立。当前时间：2034.11.04]
 
 米娅: ...有人在吗？
 米娅: 我不确定这道波段能否传达到现在的时空... 仪器显示我的坐标已经彻底乱了。
@@ -133,12 +181,12 @@ C. 扔块石头到反方向引开它！`,
   `米娅: ...
 米娅: 它离开了。好险。
 米娅: 你的建议很管用。看来保持冷静是关键。
-[图片：模糊的霓虹光影，倒影中隐约能看到一只发着蓝光的手表，数值显示 015999]
+[图片：由于时空挤压，周围的景象已经完全碎裂了，到处都是发光的玻璃棱镜和杂讯噪点。]
 米娅: 看得到这张图吗？这是我现在的环境读数。熵值在升高，这意味着裂缝正在变得不稳定。
 
 A. 图片很模糊，但能看到光。
 B. 注意安全，别再冒险了。
-C. 那个数值 015999 是什么意思？`,
+C. 这个环境... 感觉非常危险。`,
 
   // Index 5
   `米娅: 我得继续移动了，这里不能久留。
@@ -156,7 +204,7 @@ C. 保持冷静，我在。`,
 [系统：尝试重连... 失败]
 [系统：正在缓存当前会话数据...]
 
-(第一章 体验结束)
+(故事阶段性体验结束)
 (检测到 API 配额限制或网络波动，已自动运行至本地剧本终点。请稍后重试连接以继续冒险。)
 [系统：通讯待机中...]`
 ];
@@ -208,7 +256,7 @@ const createSessionAndGetFirstMessage = async (): Promise<string> => {
     const timeContext = `Current Real World Time: 2025-${now.getMonth() + 1}-${now.getDate()} ${now.toLocaleTimeString()}.`;
     
     const response: GenerateContentResponse = await chatSession.sendMessage({ 
-        message: `Start Chapter 1. ${timeContext} Important: Provide 2-3 choices for the user immediately to stabilize the link.` 
+        message: `Start the story. ${timeContext} Important: Do NOT output chapter titles like 'Chapter 1' or '第一章'. Provide 2-3 choices for the user immediately to stabilize the link.` 
     });
     
     return response.text || LOCAL_STORY_SCRIPT[0];
@@ -224,19 +272,12 @@ const createSessionAndGetFirstMessage = async (): Promise<string> => {
   }
 };
 
-/**
- * Rebuilds the Gemini chat session from message history.
- * Ensures the model remembers previous context.
- */
 export const restoreChatSession = async (messageHistory: Message[]) => {
   try {
     const ai = getAIInstance();
-    // If we're strictly offline, don't try to restore the Gemini session
     if (useOfflineMode || !ai) return; 
 
     const history: Content[] = [];
-    
-    // Convert flat message list to alternating user/model turns
     let currentRole: 'user' | 'model' | null = null;
     let currentTextParts: string[] = [];
 
@@ -251,9 +292,7 @@ export const restoreChatSession = async (messageHistory: Message[]) => {
     };
 
     messageHistory.forEach((msg) => {
-      // User is 'user', everything else (Mia, System, Kai, Narrative) is part of 'model' turn context
       const role = msg.sender === 'user' ? 'user' : 'model';
-      
       if (role !== currentRole) {
         pushTurn();
         currentRole = role;
@@ -262,12 +301,10 @@ export const restoreChatSession = async (messageHistory: Message[]) => {
     });
     pushTurn();
 
-    // The first turn in a Gemini chat must be from the 'user'
-    // If the first message in our history is Mia (model), we need a dummy user prompt to start the context
     if (history.length > 0 && history[0].role === 'model') {
       history.unshift({
         role: 'user',
-        parts: [{ text: "[系统指令：请开启第一章通讯链路]" }]
+        parts: [{ text: "[系统指令：请开启通讯链路]" }]
       });
     }
 
@@ -283,8 +320,6 @@ export const restoreChatSession = async (messageHistory: Message[]) => {
 
   } catch (e) {
     console.error("Failed to restore Gemini chat session", e);
-    // Don't force offline mode here unless it's a critical failure, 
-    // just fallback to creating a fresh session on next message if needed.
   }
 };
 
@@ -294,7 +329,6 @@ export const sendMessageToMia = async (userMessage: string): Promise<string> => 
   }
 
   try {
-    // Lazy initialization if session was lost
     if (!chatSession) {
          const ai = getAIInstance();
          if (ai) {
@@ -313,7 +347,6 @@ export const sendMessageToMia = async (userMessage: string): Promise<string> => 
 
   } catch (error: any) {
     console.warn("API Call Failed. Switching to Offline Script:", error);
-    // If we hit a quota or network error, use the local script to keep the experience going
     useOfflineMode = true;
     return getNextOfflineMessage();
   }
@@ -328,12 +361,13 @@ const getNextOfflineMessage = async (): Promise<string> => {
         content = LOCAL_STORY_SCRIPT[offlineStoryIndex];
         offlineStoryIndex++;
     } else {
-        content = `[系统：信号极其微弱，链路已无法承载高带宽通讯。]
-(检测到网络异常且剧本内容已耗尽。请在更稳定的网络环境下点击“存档”并刷新页面重试。)`;
+        content = `[系统：信号极其微弱，链路已断开。]
+(检测到网络异常且剧本内容已耗尽。请稍后重试。)`;
     }
     return content;
 };
 
 export const generateGameImage = async (description: string): Promise<string | null> => {
-  return generateCaptchaImage(description);
+  // 忽略 description 的具体内容，统一生成符合游戏风格的时空裂缝图像
+  return generateTemporalRiftImage(description);
 };

@@ -1,9 +1,10 @@
+
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Echoes of Time</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>时空回响 | Echoes of Time</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Zcool+KuaiLe&display=swap" rel="stylesheet">
@@ -14,7 +15,7 @@
           extend: {
             fontFamily: {
               sans: ['"Exo 2"', 'sans-serif'],
-              mono: ['monospace'], // Keep mono for technical data
+              mono: ['monospace'],
             },
             colors: {
               'cyber-black': '#050510',
@@ -28,6 +29,7 @@
               'glitch': 'glitch 1s linear infinite',
               'fade-in': 'fadeIn 0.5s ease-out',
               'pulse-fast': 'pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+              'scanline': 'scanline 8s linear infinite',
             },
             keyframes: {
               glitch: {
@@ -38,6 +40,10 @@
               fadeIn: {
                 '0%': { opacity: '0', transform: 'translateY(10px)' },
                 '100%': { opacity: '1', transform: 'translateY(0)' },
+              },
+              scanline: {
+                '0%': { transform: 'translateY(-100%)' },
+                '100%': { transform: 'translateY(100%)' }
               }
             }
           },
@@ -45,42 +51,41 @@
       }
     </script>
     <style>
+      body {
+        background-color: #050510;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+      }
       /* Custom scrollbar for cyberpunk feel */
       ::-webkit-scrollbar {
-        width: 6px;
+        width: 4px;
       }
       ::-webkit-scrollbar-track {
-        background: #050510; 
+        background: rgba(5, 5, 16, 0.5); 
       }
       ::-webkit-scrollbar-thumb {
         background: #1e293b; 
-        border: 1px solid #334155;
+        border-radius: 10px;
       }
       ::-webkit-scrollbar-thumb:hover {
         background: #ff0055; 
       }
       .clip-corner-tr {
-        clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+        clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
       }
       .clip-corner-tl {
-        clip-path: polygon(0 0, 100% 0, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+        clip-path: polygon(12px 0, 100% 0, 100% 100%, 0 100%, 0 12px);
       }
-      .cyber-border {
-        position: relative;
+      .terminal-glow {
+        box-shadow: 0 0 20px rgba(0, 243, 255, 0.05), inset 0 0 10px rgba(255, 0, 85, 0.05);
       }
-      .cyber-border::before {
-        content: '';
-        position: absolute;
-        top: 0; left: 0; right: 0; bottom: 0;
-        border-radius: inherit;
-        padding: 1px;
-        background: linear-gradient(45deg, #ff0055, #00f3ff); 
-        -webkit-mask: 
-           linear-gradient(#fff 0 0) content-box, 
-           linear-gradient(#fff 0 0);
-        -webkit-mask-composite: xor;
-        mask-composite: exclude;
-        pointer-events: none;
+      @keyframes float {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-10px); }
+      }
+      .animate-float {
+        animation: float 6s ease-in-out infinite;
       }
     </style>
   <script type="importmap">
@@ -94,7 +99,7 @@
 }
 </script>
 </head>
-  <body class="bg-cyber-black text-slate-200 h-screen w-screen overflow-hidden font-sans">
+  <body class="bg-cyber-black text-slate-200 h-screen w-screen overflow-hidden font-sans select-none">
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>
