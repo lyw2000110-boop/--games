@@ -55,7 +55,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
      content = (
       <div className="flex flex-col gap-1.5 mt-1">
         <div 
-          className="relative overflow-hidden rounded-sm w-40 sm:w-56 bg-black border border-neon-cyan/50 shadow-[0_0_15px_rgba(0,243,255,0.15)] group cursor-zoom-in transition-transform hover:scale-[1.02]"
+          className={`relative overflow-hidden rounded-sm w-40 sm:w-56 bg-black border border-neon-cyan/50 shadow-[0_0_15px_rgba(0,243,255,0.15)] group cursor-zoom-in transition-transform hover:scale-[1.02] ${isMia ? 'cyber-noise' : ''}`}
           onClick={() => onImageClick?.(message.imageUrl!)}
         >
            <img 

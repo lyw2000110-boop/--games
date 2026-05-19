@@ -155,12 +155,12 @@ C. (保持沉默，静静观察) ...`,
 米娅: 刚才的一次实验事故导致维度坍缩，我被抛到了这个时空裂缝里。
 米娅: 这里... 很黑，周围只有像代码一样流动的光带。
 
-A. 未来的时间？现在是2025年。
+A. 未来的时间？现在是2026年。
 B. 听起来像是科幻小说的开头。
-C. 2025年... 告诉我下期彩票号码？`,
+C. 2026年... 告诉我下期彩票号码？`,
 
   // Index 2
-  `米娅: 2025年... 也就是说我回溯了九年。
+  `米娅: 2026年... 也就是说我回溯了八年。
 米娅: 听着，在这个裂缝里，信息就是生命线。只有保持与你（现实世界）的“观测连接”，我才不会由于波函数坍缩而消失。
 米娅: 糟糕，我的雷达上有个红点在靠近... 可能是“清道夫”程序。
 
@@ -253,7 +253,7 @@ const createSessionAndGetFirstMessage = async (): Promise<string> => {
     });
 
     const now = new Date();
-    const timeContext = `Current Real World Time: 2025-${now.getMonth() + 1}-${now.getDate()} ${now.toLocaleTimeString()}.`;
+    const timeContext = `Current Real World Time: 2026-${now.getMonth() + 1}-${now.getDate()} ${now.toLocaleTimeString()}.`;
     
     const response: GenerateContentResponse = await chatSession.sendMessage({ 
         message: `Start the story. ${timeContext} Important: Do NOT output chapter titles like 'Chapter 1' or '第一章'. Provide 2-3 choices for the user immediately to stabilize the link.` 
